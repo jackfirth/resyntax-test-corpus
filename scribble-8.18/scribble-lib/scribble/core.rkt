@@ -457,17 +457,17 @@
   prop:serializable
   (make-serialize-info
    (lambda (d)<
-     (let ([ri (current-serialize-resolve-info)])
-       (unless ri
-         (error 'serialize-part-relative-element
-                "current-serialize-resolve-info not set"))
-       (with-handlers ([exn:fail:contract?
-                        (lambda (exn)
-                          (error 'serialize-part-relative-element
-                                 "serialization failed (wrong resolve info? part-relative element never rendered?); ~a"
-                                 (exn-message exn)))])
-         (vector
-          (part-relative-element-content d ri)))))
+     (define ri (current-serialize-resolve-info))
+     (unless ri
+       (error 'serialize-part-relative-element "current-serialize-resolve-info not set"))
+     (with-handlers
+         ([exn:fail:contract?
+           (lambda (exn)
+             (error
+              'serialize-part-relative-element
+              "serialization failed (wrong resolve info? part-relative element never rendered?); ~a"
+              (exn-message exn)))])
+       (vector (part-relative-element-content d ri))))
    #'deserialize-part-relative-element
    #f
    (or (current-load-relative-directory) (current-directory)))
@@ -501,17 +501,14 @@
   prop:serializable 
   (make-serialize-info
    (lambda (d)
-     (let ([ri (current-serialize-resolve-info)])
-       (unless ri
-         (error 'serialize-delayed-index-desc
-                "current-serialize-resolve-info not set"))
-       (with-handlers ([exn:fail:contract?
-                        (lambda (exn)
-                          (error 'serialize-index-desc
-                                 "serialization failed (wrong resolve info?); ~a"
-                                 (exn-message exn)))])
-         (vector
-          (delayed-element-content d ri)))))
+     (define ri (current-serialize-resolve-info))
+     (unless ri
+       (error 'serialize-delayed-index-desc "current-serialize-resolve-info not set"))
+     (with-handlers ([exn:fail:contract? (lambda (exn)
+                                           (error 'serialize-index-desc
+                                                  "serialization failed (wrong resolve info?); ~a"
+                                                  (exn-message exn)))])
+       (vector (delayed-element-content d ri))))
    #'deserialize-delayed-index-desc
    #f
    (or (current-load-relative-directory) (current-directory)))
@@ -583,15 +580,13 @@
   prop:serializable
   (make-serialize-info
    (lambda (g)
-     (let ([ri (current-serialize-resolve-info)])
-       (unless ri
-         (error 'serialize-generated-tag
-                "current-serialize-resolve-info not set"))
-       (let ([t (hash-ref (collect-info-tags (resolve-info-ci ri)) g #f)])
-         (if t
-           (vector t)
-           (error 'serialize-generated-tag
-                  "serialization failed (wrong resolve info?)")))))
+     (define ri (current-serialize-resolve-info))
+     (unless ri
+       (error 'serialize-generated-tag "current-serialize-resolve-info not set"))
+     (define t (hash-ref (collect-info-tags (resolve-info-ci ri)) g #f))
+     (if t
+         (vector t)
+         (error 'serialize-generated-tag "serialization failed (wrong resolve info?)")))
    #'deserialize-generated-tag
    #f
    (or (current-load-relative-directory) (current-directory)))
@@ -632,10 +627,10 @@
 
 (define current-tag-prefixes (make-parameter null))
 (define (add-current-tag-prefix t)
-  (let ([l (current-tag-prefixes)])
-    (if (null? l)
-        t
-        (cons (car t) (append l (cdr t))))))
+  (define l (current-tag-prefixes))
+  (if (null? l)
+      t
+      (cons (car t) (append l (cdr t)))))
 
 (define current-part-context (make-parameter #hasheq()))
 (define (merge-part-contexts ctx old-ctx)
@@ -680,23 +675,22 @@
                       op)])]
     [(op c renderer sec ri)
      (cond
-       [(and (link-element? c)
-             (null? (element-content c)))
-        (let ([dest (resolve-get sec ri (link-element-tag c))])
-          ;; FIXME: this is specific to renderer
-          (if dest
+       [(and (link-element? c) (null? (element-content c)))
+        (define dest (resolve-get sec ri (link-element-tag c)))
+        ;; FIXME: this is specific to renderer
+        (if dest
             (content->port op
-                           (strip-aux
-                            (if (pair? dest) (cadr dest) (vector-ref dest 1)))
-                           renderer sec ri)
-            (display "???" op)))]
+                           (strip-aux (if (pair? dest)
+                                          (cadr dest)
+                                          (vector-ref dest 1)))
+                           renderer
+                           sec
+                           ri)
+            (display "???" op))]
        [(element? c) (content->port op (element-content c) renderer sec ri)]
        [(multiarg-element? c) (content->port op (multiarg-element-contents c) renderer sec ri)]
-       [(list? c) (for-each (lambda (e)
-                              (content->port op e renderer sec ri))
-                             c)]
-       [(delayed-element? c)
-        (content->port op (delayed-element-content c ri) renderer sec ri)]
+       [(list? c) (for-each (lambda (e) (content->port op e renderer sec ri)) c)]
+       [(delayed-element? c) (content->port op (delayed-element-content c ri) renderer sec ri)]
        [(part-relative-element? c)
         (content->port op (part-relative-element-content c ri) renderer sec ri)]
        [else (content->port op c)])]))
@@ -780,14 +774,13 @@
     [(eq? p 'cont) 0]))
 
 (define (table-width p)
-  (let ([blocks (table-blockss p)])
-    (if (null? blocks)
+  (define blocks (table-blockss p))
+  (if (null? blocks)
       0
       (let loop ([blocks blocks])
         (if (null? (car blocks))
-          0
-          (+ (apply max 0 (map block-width (map car blocks)))
-             (loop (map cdr blocks))))))))
+            0
+            (+ (apply max 0 (map block-width (map car blocks))) (loop (map cdr blocks)))))))
 
 (define (itemization-width p)
   (apply max 0 (map flow-width (itemization-blockss p))))
