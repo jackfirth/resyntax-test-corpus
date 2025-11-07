@@ -75,23 +75,21 @@
                 p))]
          [file-getter
           (lambda (default-file make-inline make-ref)
-            (let ([c #f])
-              (lambda (file path depth)
-                (cond [(bytes? file)
-                       (make-inline (bytes->string/utf-8 file))]
-                      [(url? file)
-                       (make-ref (url->string* file))]
-                      [(not (eq? 'inline path))
-                       (make-ref (adjust-rel
-                                  depth
-                                  (or path (let-values ([(base name dir?)
-                                                         (split-path file)])
+            (define c #f)
+            (lambda (file path depth)
+              (cond
+                [(bytes? file) (make-inline (bytes->string/utf-8 file))]
+                [(url? file) (make-ref (url->string* file))]
+                [(not (eq? 'inline path))
+                 (make-ref (adjust-rel depth
+                                       (or path
+                                           (let-values ([(base name dir?) (split-path file)])
                                              (path->string name)))))]
-                      [(or (not file) (equal? file default-file))
-                       (unless c
-                         (set! c (make-inline (read-file default-file))))
-                       c]
-                      [else (make-inline (read-file file))]))))])
+                [(or (not file) (equal? file default-file))
+                 (unless c
+                   (set! c (make-inline (read-file default-file))))
+                 c]
+                [else (make-inline (read-file file))])))])
     (values (file-getter scribble-css inlined-style  ref-style)
             (file-getter scribble-js  inlined-script ref-script))))
 
@@ -143,8 +141,10 @@
       (string-append*
        "#"
        (map (lambda (v)
-              (let ([s (number->string v 16)])
-                (if (< v 16) (string-append "0" s) s)))
+              (define s (number->string v 16))
+              (if (< v 16)
+                  (string-append "0" s)
+                  s))
             c))))
 
 (define (merge-styles s cls l)
@@ -222,17 +222,16 @@
          (string->symbol (alt-tag-name s)))))
 
 (define (make-search-box top-path) ; appears on every page
-  (let ([emptylabel "...search manuals..."])
-    `(form ([class "searchform"])
-       (input
-        ([class "searchbox"]
-         [id "searchbox"]
-         [type "text"]
-         [tabindex "1"]
-         [placeholder ,emptylabel]
-         [title "Enter a search string to search the manuals"]
-         [onkeypress ,(format "return DoSearchKey(event, this, ~s, ~s);"
-                              (version) top-path)])))))
+  (define emptylabel "...search manuals...")
+  `(form ((class "searchform"))
+         (input ((class "searchbox")
+                 [id "searchbox"]
+                 [type "text"]
+                 [tabindex "1"]
+                 [placeholder ,emptylabel]
+                 [title "Enter a search string to search the manuals"]
+                 [onkeypress
+                  ,(format "return DoSearchKey(event, this, ~s, ~s);" (version) top-path)]))))
 (define search-box (make-search-box "../"))
 (define top-search-box (make-search-box ""))
 
@@ -372,18 +371,18 @@
                                 (and (part-link-redirect? p)
                                      (part-link-redirect-url p))))))
       (for ([t (part-tags d)])
-        (let ([key (generate-tag t ci)])
-          (collect-put! ci key
-                        (let ([v (vector (or (part-title-content d) '("???"))
-                                         (add-current-tag-prefix key)
-                                         number
-                                         (and (current-output-file)
-                                              (path->relative (current-output-file)))
-                                         (current-part-whole-page? d))])
-                          (if redirect
-                              (list->vector (append (vector->list v)
-                                                    (list (url->string* redirect))))
-                              v))))))
+        (define key (generate-tag t ci))
+        (collect-put! ci
+                      key
+                      (let ([v (vector (or (part-title-content d) '("???"))
+                                       (add-current-tag-prefix key)
+                                       number
+                                       (and (current-output-file)
+                                            (path->relative (current-output-file)))
+                                       (current-part-whole-page? d))])
+                        (if redirect
+                            (list->vector (append (vector->list v) (list (url->string* redirect))))
+                            v)))))
 
     (define/override (collect-target-element i ci)
       (let ([key (generate-tag (target-element-tag i) ci)])
@@ -538,16 +537,15 @@
                    ;; directory doesn't match `ext-id`:
                    (let loop ([path (relative->path (dest-path dest))]
                               [empty-ok? #f])
-                     (let-values ([(base name dir?) (split-path path)])
-                       (cond
-                        [(and empty-ok?
-                              dir? 
-                              (equal? (format "~a" name) (format "~a" ext-id)))
-                         #f]
-                        [(path? base)
-                         (define r (loop base #t))
-                         (if r (build-path r name) name)]
-                        [else name])))
+                     (define-values (base name dir?) (split-path path))
+                     (cond
+                       [(and empty-ok? dir? (equal? (format "~a" name) (format "~a" ext-id))) #f]
+                       [(path? base)
+                        (define r (loop base #t))
+                        (if r
+                            (build-path r name)
+                            name)]
+                       [else name]))
                    (if (dest-page? dest) "" "#")
                    (if (dest-page? dest)
                        ""
@@ -974,14 +972,12 @@
               [else next0]))
       (define index
         (let loop ([d d])
-          (let ([p (part-parent d ri)])
-            (if p
+          (define p (part-parent d ri))
+          (if p
               (loop p)
               (let ([subs (part-parts d)])
                 (and (pair? subs)
-                     (let ([d (last subs)])
-                       (and (eq? (style-name (part-style d)) 'index)
-                            d))))))))
+                     (let ([d (last subs)]) (and (eq? (style-name (part-style d)) 'index) d)))))))
       (define (render . content)
         (render-content (filter values content) d ri))
       (define (titled-url label x #:title-from [tfrom #f] . more)
@@ -1096,19 +1092,16 @@
       (render-one-part d ri fn null))
 
     (define/public (render-version d ri)
-      (let ([v (current-version)])
-        (if (equal? v "")
-            ;; don't show empty version:
-            null
-            ;; show version:
-            `((div ([class "versionbox"])
-                   ,@(render-content
-                      (list (make-element (if (include-navigation?)
-                                              "version"
-                                              "versionNoNav")
-                                          v))
-                      d
-                      ri))))))
+      (define v (current-version))
+      (if (equal? v "")
+          ;; don't show empty version:
+          null
+          ;; show version:
+          `((div ((class "versionbox"))
+                 ,@(render-content
+                    (list (make-element (if (include-navigation?) "version" "versionNoNav") v))
+                    d
+                    ri)))))
 
     (define/public (extract-render-convertible-as d)
       (for/or ([v (in-list (style-properties (part-style d)))])
@@ -1214,10 +1207,10 @@
                                      append
                                      (for/list ([auth (in-list auths)]
                                                 [pos (in-naturals)])
-                                       (let ([v (do-render-paragraph auth d ri #f #t)])
-                                         (if (zero? pos)
-                                             v
-                                             (cons '(span ([class "SAuthorSep"]) (br)) v))))))))))
+                                       (define v (do-render-paragraph auth d ri #f #t))
+                                       (if (zero? pos)
+                                           v
+                                           (cons '(span ((class "SAuthorSep")) (br)) v)))))))))
              ,@(render-flow* (part-blocks d) d ri #f #f)
              ,@(let loop ([pos 1]
                           [secs (part-parts d)])
@@ -1283,10 +1276,10 @@
        [else #f]))
 
     (define/private (content-attribs e [extras null])
-      (let ([s (content-style e)])
-          (if (style? s)
-              (element-style->attribs (style-name s) s extras)
-              (element-style->attribs s #f extras))))
+      (define s (content-style e))
+      (if (style? s)
+          (element-style->attribs (style-name s) s extras)
+          (element-style->attribs s #f extras)))
 
     (define (element-style-property-matching e pred)
       (and (or (element? e) (multiarg-element? e))
@@ -1308,74 +1301,68 @@
          (let* ([src (collects-relative->path (image-element-path e))]
                 [suffixes (image-element-suffixes e)]
                 [scale (image-element-scale e)]
-                [to-scaled-num
-                 (lambda (s)
-                   (number->string
-                    (inexact->exact
-                     (floor (* scale (if (number? s)
-                                         s
-                                         (integer-bytes->integer s #f #t)))))))]
+                [to-scaled-num (lambda (s)
+                                 (number->string
+                                  (inexact->exact
+                                   (floor (* scale
+                                             (if (number? s)
+                                                 s
+                                                 (integer-bytes->integer s #f #t)))))))]
                 [src (select-suffix src suffixes '(".png" ".gif" ".svg"))]
-                [svg? (regexp-match? #rx#"[.]svg$" (if (path? src) (path->bytes src) src))]
-                [sz (cond
-                     [svg?
-                      (define (to-scaled-num-from-str s)
-                        (define parts
-                          (regexp-match
-                           #rx"^([+-]?[0-9]*\\.?([0-9]+)?)(em|ex|px|in|cm|mm|pt|pc|%|)$"
-                           s))
-                        (cond
-                          [parts
-                           (string-append
-                            (number->string
-                             (* scale
-                                (string->number (list-ref parts 1))))
-                            (list-ref parts 3))]
-                          [else s]))
-                      (call-with-input-file*
-                       src
-                       (lambda (in)
-                         (with-handlers ([exn:fail? (lambda (exn) 
-                                                      (log-warning
-                                                       (format "warning: error while reading SVG file for size: ~a"
-                                                               (if (exn? exn)
-                                                                   (exn-message exn)
-                                                                   (format "~e" exn))))
-                                                      null)])
-                           (let* ([d (xml:read-xml in)]
-                                  [attribs (xml:element-attributes 
-                                            (xml:document-element d))]
-                                  [check-name (lambda (n)
-                                                (lambda (a)
-                                                  (and (eq? n (xml:attribute-name a))
-                                                       (xml:attribute-value a))))]
-                                  [w (ormap (check-name 'width) attribs)]
-                                  [h (ormap (check-name 'height) attribs)])
-                             (if (and w h)
-                                 `([width ,(to-scaled-num-from-str w)]
-                                   [height ,(to-scaled-num-from-str h)])
-                                 null)))))]
-                     [else
-                      ;; Try to extract file size:
-                      (call-with-input-file*
-                       src
-                       (lambda (in)
-                         (cond
-                          [(regexp-try-match #px#"^\211PNG.{12}" in)
-                           `([width ,(to-scaled-num (read-bytes 4 in))]
-                             [height ,(to-scaled-num (read-bytes 4 in))])]
-                          [(regexp-try-match #px#"^(?=GIF8)" in)
-                           (define-values (w h rows) (gif->rgba-rows in))
-                           `([width ,(to-scaled-num w)]
-                             [height ,(to-scaled-num h)])]
-                          [else
-                           null])))])])
-           (let ([srcref (install-file/as-url src)])
-             `((img
-                ([src ,srcref]
-                 [alt ,(content->string (element-content e))]
-                 ,@sz
-                 ,@(attribs))))))]
+                [svg? (regexp-match? #rx#"[.]svg$"
+                                     (if (path? src)
+                                         (path->bytes src)
+                                         src))]
+                [sz
+                 (cond
+                   [svg?
+                    (define (to-scaled-num-from-str s)
+                      (define parts
+                        (regexp-match #rx"^([+-]?[0-9]*\\.?([0-9]+)?)(em|ex|px|in|cm|mm|pt|pc|%|)$"
+                                      s))
+                      (cond
+                        [parts
+                         (string-append (number->string (* scale (string->number (list-ref parts 1))))
+                                        (list-ref parts 3))]
+                        [else s]))
+                    (call-with-input-file*
+                     src
+                     (lambda (in)
+                       (with-handlers
+                           ([exn:fail? (lambda (exn)
+                                         (log-warning
+                                          (format "warning: error while reading SVG file for size: ~a"
+                                                  (if (exn? exn)
+                                                      (exn-message exn)
+                                                      (format "~e" exn))))
+                                         null)])
+                         (let* ([d (xml:read-xml in)]
+                                [attribs (xml:element-attributes (xml:document-element d))]
+                                [check-name (lambda (n)
+                                              (lambda (a)
+                                                (and (eq? n (xml:attribute-name a))
+                                                     (xml:attribute-value a))))]
+                                [w (ormap (check-name 'width) attribs)]
+                                [h (ormap (check-name 'height) attribs)])
+                           (if (and w h)
+                               `([width ,(to-scaled-num-from-str w)] [height
+                                                                      ,(to-scaled-num-from-str h)])
+                               null)))))]
+                   [else
+                    ;; Try to extract file size:
+                    (call-with-input-file* src
+                                           (lambda (in)
+                                             (cond
+                                               [(regexp-try-match #px#"^\211PNG.{12}" in)
+                                                `([width ,(to-scaled-num (read-bytes 4 in))]
+                                                  [height ,(to-scaled-num (read-bytes 4 in))])]
+                                               [(regexp-try-match #px#"^(?=GIF8)" in)
+                                                (define-values (w h rows) (gif->rgba-rows in))
+                                                `([width ,(to-scaled-num w)] [height
+                                                                              ,(to-scaled-num h)])]
+                                               [else null])))])])
+           (define srcref (install-file/as-url src))
+           `((img ([src ,srcref] [alt ,(content->string (element-content e))] ,@sz ,@(attribs)))))]
         [(element-style-property-matching e script-property?)
          => 
          (lambda (v)
@@ -1510,38 +1497,40 @@
              [else #f])
            => 
            (lambda (cvt)
-             (let* ([bstr (if (list? cvt) (first cvt) cvt)]
-                    [w (if (list? cvt)
-                           (list-ref cvt 1)
-                           (integer-bytes->integer (subbytes bstr 16 20) #f #t))]
-                    [h (if (list? cvt)
-                           (list-ref cvt 2)
-                           (integer-bytes->integer (subbytes bstr 20 24) #f #t))]
-                    [scale (lambda (v)
-                             (if (and (not (list? cvt))
-                                      (equal? request 'png@2x-bytes))
-                                 (/ v 2.0)
-                                 v))])
-               (list
-                (add-padding
-                 cvt
-                 `(img ([src ,(install-file/as-url "pict.png" bstr)]
-                        [alt "image"]
-                        [width ,(number->decimal-string (scale w))]
-                        [height ,(number->decimal-string (scale h))]))))))]
+             (define bstr
+               (if (list? cvt)
+                   (first cvt)
+                   cvt))
+             (define w
+               (if (list? cvt)
+                   (list-ref cvt 1)
+                   (integer-bytes->integer (subbytes bstr 16 20) #f #t)))
+             (define h
+               (if (list? cvt)
+                   (list-ref cvt 2)
+                   (integer-bytes->integer (subbytes bstr 20 24) #f #t)))
+             (define (scale v)
+               (if (and (not (list? cvt)) (equal? request 'png@2x-bytes))
+                   (/ v 2.0)
+                   v))
+             (list (add-padding cvt
+                                `(img ([src ,(install-file/as-url "pict.png" bstr)]
+                                       [alt "image"]
+                                       [width ,(number->decimal-string (scale w))]
+                                       [height ,(number->decimal-string (scale h))])))))]
           [(case request
              [(svg-bytes)
               (or (convert e 'svg-bytes+bounds8)
                   (convert e 'svg-bytes))]
              [else #f])
            => (lambda (cvt)
-                (let* ([bstr (if (list? cvt) (first cvt) cvt)])
-                  (list
-                   (add-padding
-                    cvt
-                    `(img
-                      ([src ,(install-file/as-url "pict.svg" bstr)]
-                       [type "image/svg+xml"]))))))]
+                (define bstr
+                  (if (list? cvt)
+                      (first cvt)
+                      cvt))
+                (list (add-padding cvt
+                                   `(img ([src ,(install-file/as-url "pict.svg" bstr)]
+                                          [type "image/svg+xml"])))))]
           [(and (equal? request 'gif-bytes) (convert e 'gif-bytes))
            =>
            (lambda (gif-bytes)
@@ -1632,41 +1621,37 @@
                   ((render-element-render e) this part ri)))])
         (for ([r (in-list resources)])
           (install-file r))
-        (let-values ([(content) (cond
-                                 [link?
-                                  (parameterize ([current-no-links #t])
-                                    (super render-content e part ri))]
-                                 [newline? (check-render) null]
-                                 [(eq? 'hspace name)
-                                  (check-render)
-                                  (let ([str (content->string e)])
-                                    (map (lambda (c) 'nbsp) (string->list str)))]
-                                 [else
-                                  (super render-content e part ri)])])
-          (if (and (null? attribs) 
-                   (not link?)
-                   (not anchor?)
-                   (not newline?)
-                   (not alt-tag))
-              content
-              `(,@(if anchor?
-                      (append-map (lambda (v)
-                                    (if (url-anchor? v)
-                                        `((a ([name ,(url-anchor-name v)])))
-                                        null))
-                                  properties)
-                      null)
-                (,(cond
-                   [alt-tag alt-tag]
-                   [link? 'a]
-                   [newline? 'br]
-                   [else 'span]) 
-                 ,(append
-                   (if link-resource
-                       `([href ,(install-file/as-url link-resource)])
-                       null)
-                   attribs)
-                 ,@content))))))
+        (define content
+          (cond
+            [link?
+             (parameterize ([current-no-links #t])
+               (super render-content e part ri))]
+            [newline?
+             (check-render)
+             null]
+            [(eq? 'hspace name)
+             (check-render)
+             (let ([str (content->string e)]) (map (lambda (c) 'nbsp) (string->list str)))]
+            [else (super render-content e part ri)]))
+        (if (and (null? attribs) (not link?) (not anchor?) (not newline?) (not alt-tag))
+            content
+            `(,@(if anchor?
+                    (append-map (lambda (v)
+                                  (if (url-anchor? v)
+                                      `((a ([name ,(url-anchor-name v)])))
+                                      null))
+                                properties)
+                    null)
+              (,(cond
+                  [alt-tag alt-tag]
+                  [link? 'a]
+                  [newline? 'br]
+                  [else 'span])
+               ,(append (if link-resource
+                            `([href ,(install-file/as-url link-resource)])
+                            null)
+                        attribs)
+               ,@content)))))
 
     (define/private (element-style->attribs name style [extras null])
       (combine-class
@@ -1703,68 +1688,63 @@
                        [column-styles column-styles]
                        [first? #t])
               (cond
-               [(null? ds) null]
-               [(eq? (car ds) 'cont)
-                (loop (cdr ds) (cdr column-styles) first?)]
-               [else
-                (let ([d (car ds)] [column-style (car column-styles)])
-                  (cons
-                   `(td (,@(cond
+                [(null? ds) null]
+                [(eq? (car ds) 'cont) (loop (cdr ds) (cdr column-styles) first?)]
+                [else
+                 (define d (car ds))
+                 (define column-style (car column-styles))
+                 (cons
+                  `(td (,@(cond
                             [(not column-style) null]
                             [(memq 'right (style-properties column-style)) '([align "right"])]
                             [(memq 'left (style-properties column-style)) '([align "left"])]
                             [(memq 'center (style-properties column-style)) '([align "center"])]
                             [else null])
-                         ,@(cond
+                        ,@(cond
                             [(not column-style) null]
                             [(memq 'top (style-properties column-style)) '([valign "top"])]
                             [(memq 'baseline (style-properties column-style)) '([valign "baseline"])]
                             [(memq 'vcenter (style-properties column-style)) '([valign "center"])]
                             [(memq 'bottom (style-properties column-style)) '([valign "bottom"])]
                             [else null])
-                         ,@(if (and column-style
-                                    (string? (style-name column-style)))
-                               `([class ,(style-name column-style)])
-                               null)
-                         ,@(if (and column-style
-                                    (pair? (style-properties column-style)))
-                               (style->attribs (make-style
-                                                #f
-                                                (filter (lambda (a)
-                                                          (or (attributes? a)
-                                                              (color-property? a)
-                                                              (background-color-property? a)))
-                                                        (style-properties column-style)))
-                                               (let ([ps (style-properties column-style)])
-                                                 (cond
-                                                  [(memq 'border ps)
-                                                   `([style "border: 1px solid black;"])]
-                                                  [else
-                                                   (define (check sym sfx)
-                                                     (if (memq sym ps)
-                                                         `([style ,(format "border-~a: 1px solid black;" sfx)])
-                                                         null))
-                                                   (append
-                                                    (check 'top-border 'top)
-                                                    (check 'bottom-border 'bottom)
-                                                    (check 'left-border 'left)
-                                                    (check 'right-border 'right))])))
-                               null)
-                         ,@(if (and (pair? (cdr ds))
-                                    (eq? 'cont (cadr ds)))
-                               `([colspan
-                                  ,(number->string
-                                    (let loop ([n 2] [ds (cddr ds)])
-                                      (cond [(null? ds) n]
-                                            [(eq? 'cont (car ds))
-                                             (loop (+ n 1) (cdr ds))]
-                                            [else n])))])
-                               null))
-                        ,@(if (and (paragraph? d)
-                                   (memq 'omitable (style-properties (paragraph-style d))))
-                              (render-content (paragraph-content d) part ri)
-                              (render-block d part ri #f)))
-                   (loop (cdr ds) (cdr column-styles) #f)))]))))
+                        ,@(if (and column-style (string? (style-name column-style)))
+                              `((class ,(style-name column-style)))
+                              null)
+                        ,@(if (and column-style (pair? (style-properties column-style)))
+                              (style->attribs
+                               (make-style #f
+                                           (filter (lambda (a)
+                                                     (or (attributes? a)
+                                                         (color-property? a)
+                                                         (background-color-property? a)))
+                                                   (style-properties column-style)))
+                               (let ([ps (style-properties column-style)])
+                                 (cond
+                                   [(memq 'border ps) `([style "border: 1px solid black;"])]
+                                   [else
+                                    (define (check sym sfx)
+                                      (if (memq sym ps)
+                                          `([style ,(format "border-~a: 1px solid black;" sfx)])
+                                          null))
+                                    (append (check 'top-border 'top)
+                                            (check 'bottom-border 'bottom)
+                                            (check 'left-border 'left)
+                                            (check 'right-border 'right))])))
+                              null)
+                        ,@(if (and (pair? (cdr ds)) (eq? 'cont (cadr ds)))
+                              `([colspan
+                                 ,(number->string (let loop ([n 2]
+                                                             [ds (cddr ds)])
+                                                    (cond
+                                                      [(null? ds) n]
+                                                      [(eq? 'cont (car ds)) (loop (+ n 1) (cdr ds))]
+                                                      [else n])))])
+                              null))
+                       ,@(if (and (paragraph? d)
+                                  (memq 'omitable (style-properties (paragraph-style d))))
+                             (render-content (paragraph-content d) part ri)
+                             (render-block d part ri #f)))
+                  (loop (cdr ds) (cdr column-styles) #f))]))))
       (define cell-styless (extract-table-cell-styles t))
       `((table ([cellspacing "0"]
                 [cellpadding "0"]
@@ -1851,9 +1831,9 @@
     (define/override (render-other i part ri)
       (cond
         [(string? i)
-         (let ([m (and (extra-breaking?)
-                       (regexp-match-positions #rx"[-:/+_](?=.)|[a-z](?=[A-Z])" i))])
-           (if m
+         (define m
+           (and (extra-breaking?) (regexp-match-positions #rx"[-:/+_](?=.)|[a-z](?=[A-Z])" i)))
+         (if m
              (list* (substring i 0 (cdar m))
                     ;; Most browsers wrap after a hyphen. The one that
                     ;; doesn't, Firefox, pays attention to wbr.  Some
@@ -1861,20 +1841,20 @@
                     ;; strange things with it.
                     (if (equal? #\- (string-ref i (caar m)))
                         '(wbr)
-                        '(span ([class "mywbr"]) " " nbsp))
+                        '(span ((class "mywbr")) " " nbsp))
                     (render-other (substring i (cdar m)) part ri))
-             (ascii-ize i)))]
+             (ascii-ize i))]
         [(symbol? i)
          (case i
            [(mdash) '(#x2014 (wbr))] ;; <wbr> encourages breaking after rather than before
-
+      
            ;; FIXME: 'lang and 'rang do not match `&rang;' and `&lang;' in HTML 4 or 5.
            ;; Happened because of the thread:
            ;;   <http://lists.racket-lang.org/users/archive/2008-June/025126.html>
            ;; ("Fonts with proper angle brackets")
            ;;
            ;; Do we still need this?  See test page at <http://jsbin.com/okizeb/3>.
-           ;; 
+           ;;
            ;; More background:
            ;;
            ;; HTML 4 says (in HTMLsymbol.dtd):
@@ -1895,9 +1875,9 @@
            ;;
            [(lang) '(#x2039)] ; SINGLE LEFT-POINTING ANGLE QUOTATION MARK
            [(rang) '(#x203a)] ; SINGLE RIGHT-POINTING ANGLE QUOTATION MARK
-
+      
            [else (list i)])]
-        [else 
+        [else
          (log-error (format "Unrecognized element in content: ~e" i))
          (list (format "~s" i))]))
     
@@ -2014,28 +1994,25 @@
                   fns)))
 
     (define/private (check-duplicate-filename orig-s)
-      (let ([s (string-downcase (path->string orig-s))])
-        (when (hash-ref (current-part-files) s #f)
-          (error 'htmls-render "multiple parts have the same filename (modulo case): ~e"
-                 orig-s))
-        (hash-set! (current-part-files) s #t)))
+      (define s (string-downcase (path->string orig-s)))
+      (when (hash-ref (current-part-files) s #f)
+        (error 'htmls-render "multiple parts have the same filename (modulo case): ~e" orig-s))
+      (hash-set! (current-part-files) s #t))
 
     (define/override (collect-part d parent ci number sub-init-number sub-init-numberers)
-      (let ([prev-sub (collecting-sub)])
-        (parameterize ([collecting-sub (if (part-style? d 'toc)
-                                           1 
-                                           (add1 prev-sub))]
-                       [collecting-whole-page (prev-sub . <= . 1)])
-          (if (and (current-part-whole-page? d)
-                   (not (eq? d (current-top-part))))
-              (let* ([filename (derive-filename d ci #f (length number))]
-                     [full-filename (build-path (path-only (current-output-file))
-                                                filename)])
-                (make-directory* (path-only full-filename))
-                (check-duplicate-filename full-filename)
-                (parameterize ([current-output-file full-filename])
-                  (super collect-part d parent ci number sub-init-number sub-init-numberers)))
-              (super collect-part d parent ci number sub-init-number sub-init-numberers)))))
+      (define prev-sub (collecting-sub))
+      (parameterize ([collecting-sub (if (part-style? d 'toc)
+                                         1
+                                         (add1 prev-sub))]
+                     [collecting-whole-page (prev-sub . <= . 1)])
+        (if (and (current-part-whole-page? d) (not (eq? d (current-top-part))))
+            (let* ([filename (derive-filename d ci #f (length number))]
+                   [full-filename (build-path (path-only (current-output-file)) filename)])
+              (make-directory* (path-only full-filename))
+              (check-duplicate-filename full-filename)
+              (parameterize ([current-output-file full-filename])
+                (super collect-part d parent ci number sub-init-number sub-init-numberers)))
+            (super collect-part d parent ci number sub-init-number sub-init-numberers))))
 
     (define/override (render-top ds fns ri)
       (map (lambda (d fn)

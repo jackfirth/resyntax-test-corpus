@@ -37,18 +37,14 @@
     (define/override (render-part d ht)
       (let ([number (collected-info-number (part-collected-info d ht))])
         (unless (part-style? d 'hidden)
-          (let ([s (format-number number '() #t)])
-            (unless (null? s)
-              (printf "~a~a" 
-                      (car s)
-                      (if (part-title-content d)
-                          " "
-                          "")))
-            (when (part-title-content d)
-              (render-content (part-title-content d) d ht))
-            (when (or (pair? number) (part-title-content d))
-              (newline)
-              (newline))))
+          (define s (format-number number '() #t))
+          (unless (null? s)
+            (printf "~a~a" (car s) (if (part-title-content d) " " "")))
+          (when (part-title-content d)
+            (render-content (part-title-content d) d ht))
+          (when (or (pair? number) (part-title-content d))
+            (newline)
+            (newline)))
         (render-flow (part-blocks d) d ht #f)
         (let loop ([pos 1]
                    [secs (part-parts d)]
@@ -184,48 +180,49 @@
                                                           [borders (in-list borderss)])
                 (values
                  (let ([h (apply max 0 (map x-length row))])
-                   (let ([row* (for/list ([i (in-range h)])
-                                 (for/list ([col (in-list row)])
-                                   (if (i . < . (x-length col))
-                                       (list-ref col i)
-                                       (if (eq? col 'cont)
-                                           'cont
-                                           ""))))])
-                     (for/fold ([indent? indent?]) ([sub-row (in-list row*)]
-                                                    [pos (in-naturals)])
-                       (when indent? (indent))
-
-                       (when (zero? pos)
-                         (show-row-border (or prev-borders (map (lambda (b) '#(#f #f #f #f)) borders))
-                                          borders))
-
-                       (define-values (end-border? end-col-border?)
-                         (for/fold ([left-border? #f] [left-col-border? #f])
-                             ([col (in-list sub-row)]
-                              [w (in-list widths)]
-                              [align (in-list aligns)]
-                              [border (in-list borders)]
-                              [col-border (in-list col-borders)])
-                           (when (or left-col-border? (border-left? col-border))
-                             (display (if (and (or left-border? (border-left? border))
-                                               (not (eq? col 'cont)))
-                                          "|"
-                                          " ")))
-                           (let ([col (if (eq? col 'cont) "" col)])
-                             (define gap (max 0 (- w (string-length col))))
-                             (case align
-                               [(right) (display (make-string gap #\space))]
-                               [(center) (display (make-string (quotient gap 2) #\space))])
-                             (display col)
-                             (case align
-                               [(left) (display (make-string gap #\space))]
-                               [(center) (display (make-string (- gap (quotient gap 2)) #\space))]))
-                           (values (border-right? border)
-                                   (border-right? col-border))))
-                       (when end-col-border?
-                         (display (if end-border? "|" " ")))
-                       (newline)
-                       #t)))
+                   (define row*
+                     (for/list ([i (in-range h)])
+                       (for/list ([col (in-list row)])
+                         (if (i . < . (x-length col))
+                             (list-ref col i)
+                             (if (eq? col 'cont) 'cont "")))))
+                   (for/fold ([indent? indent?])
+                             ([sub-row (in-list row*)]
+                              [pos (in-naturals)])
+                     (when indent?
+                       (indent))
+                 
+                     (when (zero? pos)
+                       (show-row-border (or prev-borders (map (lambda (b) '#(#f #f #f #f)) borders))
+                                        borders))
+                 
+                     (define-values (end-border? end-col-border?)
+                       (for/fold ([left-border? #f]
+                                  [left-col-border? #f])
+                                 ([col (in-list sub-row)]
+                                  [w (in-list widths)]
+                                  [align (in-list aligns)]
+                                  [border (in-list borders)]
+                                  [col-border (in-list col-borders)])
+                         (when (or left-col-border? (border-left? col-border))
+                           (display (if (and (or left-border? (border-left? border))
+                                             (not (eq? col 'cont)))
+                                        "|"
+                                        " ")))
+                         (let ([col (if (eq? col 'cont) "" col)])
+                           (define gap (max 0 (- w (string-length col))))
+                           (case align
+                             [(right) (display (make-string gap #\space))]
+                             [(center) (display (make-string (quotient gap 2) #\space))])
+                           (display col)
+                           (case align
+                             [(left) (display (make-string gap #\space))]
+                             [(center) (display (make-string (- gap (quotient gap 2)) #\space))]))
+                         (values (border-right? border) (border-right? col-border))))
+                     (when end-col-border?
+                       (display (if end-border? "|" " ")))
+                     (newline)
+                     #t))
                  borders)))
 
             (show-row-border last-borders (map (lambda (b) '#(#f #f #f #f)) last-borders))

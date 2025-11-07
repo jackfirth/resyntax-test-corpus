@@ -357,7 +357,9 @@
   (define (install v v2) (hash-set! ht v v2) v2)
   (let loop ([v v])
     (cond
-      [(and v (hash-ref ht v #f)) => (lambda (v) v)]
+      [(and v (hash-ref ht v #f))
+       =>
+       (lambda (v) v)]
       [(syntax? v) (make-literal-syntax v)]
       [(string? v) (install v (string-copy v))]
       [(bytes? v) (install v (bytes-copy v))]
@@ -373,11 +375,11 @@
          (set-mcdr! p (loop (mcdr v)))
          p)]
       [(vector? v)
-       (let ([v2 (make-vector (vector-length v))])
-         (hash-set! ht v v2)
-         (for ([i (in-range (vector-length v2))])
-           (vector-set! v2 i (loop (vector-ref v i))))
-         v2)]
+       (define v2 (make-vector (vector-length v)))
+       (hash-set! ht v v2)
+       (for ([i (in-range (vector-length v2))])
+         (vector-set! v2 i (loop (vector-ref v i))))
+       v2]
       [(box? v)
        (define v2 (box #f))
        (hash-set! ht v v2)

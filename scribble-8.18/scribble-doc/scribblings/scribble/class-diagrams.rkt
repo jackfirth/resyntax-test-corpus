@@ -81,15 +81,16 @@
         (hbl-append
          (normal-font "(")
          (let loop ([args args])
-           (let* ([type (car args)]
-                  [param (cadr args)]
-                  [single-arg (if param
-                                  (hbl-append (type-spec type) (normal-font " ") (var-font param))
-                                  (type-spec type))])
-  
-             (cond
-               [(null? (cddr args)) (hbl-append single-arg (normal-font ")"))]
-               [else (hbl-append single-arg (normal-font ", ") (loop (cddr args)))]))))])
+           (define type (car args))
+           (define param (cadr args))
+           (define single-arg
+             (if param
+                 (hbl-append (type-spec type) (normal-font " ") (var-font param))
+                 (type-spec type)))
+         
+           (cond
+             [(null? (cddr args)) (hbl-append single-arg (normal-font ")"))]
+             [else (hbl-append single-arg (normal-font ", ") (loop (cddr args)))])))])
      (if body
          (hbl-append (normal-font " {"))
          (blank))))
@@ -134,13 +135,14 @@
                                  (apply vl-append methods)))])
        (add-hline (add-hline (frame (inset main class-box-margin)) top-spacer) bottom-spacer))]
     [fields
-     (let* ([top-spacer (mk-blank)]
-            [main (vl-append name
-                             top-spacer
-                             (if (null? fields)
-                                 (blank)
-                                 (apply vl-append fields)))])
-       (add-hline (frame (inset main class-box-margin)) top-spacer))]
+     (define top-spacer (mk-blank))
+     (define main
+       (vl-append name
+                  top-spacer
+                  (if (null? fields)
+                      (blank)
+                      (apply vl-append fields))))
+     (add-hline (frame (inset main class-box-margin)) top-spacer)]
     [methods (class-box name methods fields)]
     [else (frame (inset name class-box-margin))]))
 
@@ -180,21 +182,21 @@
               #:color hierarchy-color))
   (define super-lines
     (map (λ (super)
-           (let-values ([(x y) (cb-find main super)])
-             (pin-over (pin-line (ghost main) super cb-find main (λ (_1 _2) (values x main-line-y)))
-                       (- x (/ (pict-width triangle) 2))
-                       (- (/ (+ y main-line-y) 2) (/ (pict-height triangle) 2))
-                       triangle)))
+           (define-values (x y) (cb-find main super))
+           (pin-over (pin-line (ghost main) super cb-find main (λ (_1 _2) (values x main-line-y)))
+                     (- x (/ (pict-width triangle) 2))
+                     (- (/ (+ y main-line-y) 2) (/ (pict-height triangle) 2))
+                     triangle))
          supers))
   (define sub-lines
     (map (λ (sub)
-           (let-values ([(x y) (ct-find main sub)])
-             (pin-line (ghost main)
-                       sub
-                       ct-find
-                       main
-                       (λ (_1 _2) (values x main-line-y))
-                       #:color hierarchy-color)))
+           (define-values (x y) (ct-find main sub))
+           (pin-line (ghost main)
+                     sub
+                     ct-find
+                     main
+                     (λ (_1 _2) (values x main-line-y))
+                     #:color hierarchy-color))
          subs))
   (apply cc-superimpose w/main-line (append sub-lines super-lines)))
 
@@ -415,9 +417,9 @@
     (connect-dots #t main4 dot1 dot2 dot4 dot3)))
 
 (define (find-middle main p1 find1 p2 find2)
-  (let-values ([(x1 y1) (find1 main p1)]
-               [(x2 y2) (find2 main p2)])
-    (- (/ (+ x1 x2) 2) (min x1 x2))))
+  (define-values (x1 y1) (find1 main p1))
+  (define-values (x2 y2) (find2 main p2))
+  (- (/ (+ x1 x2) 2) (min x1 x2)))
 
 (define right-top-reference
   (λ (main0 start-class start-field finish-class [count 1] #:connect-dots [connect-dots connect-dots])

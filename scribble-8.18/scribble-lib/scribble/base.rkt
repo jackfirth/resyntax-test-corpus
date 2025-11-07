@@ -377,18 +377,18 @@
       [(3) "rd"]
       [else "th"]))
   (unless (null? cells)
-    (let ([n (length (car cells))])
-      (for ([row (in-list (cdr cells))]
-            [pos (in-naturals 2)])
-        (unless (= n (length row))
-          (raise-mismatch-error
-           'tabular
-           (format "bad length (~a does not match first row's length ~a) for ~a~a row: "
-                   (length row)
-                   n
-                   pos
-                   (nth-str pos))
-           row)))))
+    (define n (length (car cells)))
+    (for ([row (in-list (cdr cells))]
+          [pos (in-naturals 2)])
+      (unless (= n (length row))
+        (raise-mismatch-error
+         'tabular
+         (format "bad length (~a does not match first row's length ~a) for ~a~a row: "
+                 (length row)
+                 n
+                 pos
+                 (nth-str pos))
+         row))))
   (for ([row (in-list cells)]
         [pos (in-naturals 1)])
     (when (and (pair? row) (eq? (car row) 'cont))
@@ -610,15 +610,17 @@
                            name))
                      null
                      (make-section-tag s #:doc doc #:tag-prefixes prefix)))
-(define (Secref s #:underline? [u? #t] #:doc [doc #f] #:tag-prefixes [prefix #f]
+(define (Secref s
+                #:underline? [u? #t]
+                #:doc [doc #f]
+                #:tag-prefixes [prefix #f]
                 #:link-render-style [link-style #f])
-  (let ([le (secref s #:underline? u? #:doc doc #:tag-prefixes prefix
-                    #:link-render-style link-style)])
-    (make-link-element
-     (let ([es (or (element-style le) plain)])
-       (style (style-name es) (cons 'uppercase (style-properties es))))
-     (element-content le)
-     (link-element-tag le))))
+  (define le
+    (secref s #:underline? u? #:doc doc #:tag-prefixes prefix #:link-render-style link-style))
+  (make-link-element (let ([es (or (element-style le) plain)])
+                       (style (style-name es) (cons 'uppercase (style-properties es))))
+                     (element-content le)
+                     (link-element-tag le)))
 
 (define normal-indirect (style #f '(indirect-link)))
 (define plain-indirect (style "plainlink" '(indirect-link)))
@@ -745,12 +747,12 @@
     ;; Convert a single string in a line to typewriter font,
     ;; and also convert multiple adjacent spaces to `hspace` so
     ;; that the space is preserved exactly:
-    (let ([spaces (regexp-match-positions #rx"(?:^| ) +" str)])
-      (if spaces
+    (define spaces (regexp-match-positions #rx"(?:^| ) +" str))
+    (if spaces
         (list* (make-element 'tt (substring str 0 (caar spaces)))
                (hspace (- (cdar spaces) (caar spaces)))
                (str->elts (substring str (cdar spaces))))
-        (list (make-element 'tt (list str))))))
+        (list (make-element 'tt (list str)))))
   (define (strs->elts line)
     ;; Convert strings in the line:
     (apply append (map (lambda (e) 
@@ -820,13 +822,9 @@
                       element-seq
                       (index-desc extras)))
 
-(define (index* word-seq content-seq
-                #:extras [extras #hash()]
-                . s)
-  (let ([key (make-generated-tag)])
-    (record-index (map clean-up-index-string word-seq)
-                  content-seq key (decode-content s)
-                  extras)))
+(define (index* word-seq content-seq #:extras [extras #hash()] . s)
+  (define key (make-generated-tag))
+  (record-index (map clean-up-index-string word-seq) content-seq key (decode-content s) extras))
 
 (define (index word-seq #:extras [extras #hash()] . s)
   (let ([word-seq (if (string? word-seq) (list word-seq) word-seq)])
@@ -866,21 +864,18 @@
   ;;   (or (string-ci<? s1 s2)
   ;;       (and (not (string-ci<? s2 s1)) (string<? s1 s2))))
   (define (get-desc entry)
-    (let ([desc (cadddr entry)])
-      (cond [(exported-index-desc? desc)
-             (cons 'libs (map (lambda (l)
-                                (format "~s" l))
-                              (exported-index-desc-from-libs desc)))]
-            [(or (module-path-index-desc? desc)
-                 (and (index-desc? desc)
-                      (hash-ref (index-desc-extras desc) 'module-kind #f)))
-             '(mod)]
-            [(or (part-index-desc? desc)
-                 (and (index-desc? desc)
-                      (hash-ref (index-desc-extras desc) 'part? #f)))
-             '(part)]
-            [(delayed-index-desc? desc) '(delayed)]
-            [else '(#f)])))
+    (define desc (cadddr entry))
+    (cond
+      [(exported-index-desc? desc)
+       (cons 'libs (map (lambda (l) (format "~s" l)) (exported-index-desc-from-libs desc)))]
+      [(or (module-path-index-desc? desc)
+           (and (index-desc? desc) (hash-ref (index-desc-extras desc) 'module-kind #f)))
+       '(mod)]
+      [(or (part-index-desc? desc)
+           (and (index-desc? desc) (hash-ref (index-desc-extras desc) 'part? #f)))
+       '(part)]
+      [(delayed-index-desc? desc) '(delayed)]
+      [else '(#f)]))
   ;; parts first, then modules, then bindings, delayed means it's not
   ;; the last round, and #f means no desc
   (define desc-order '(part mod libs delayed #f))
@@ -891,36 +886,47 @@
       (let loop ([i 0] [rxs lib-order])
         (if (or (null? rxs) (regexp-match? (car rxs) lib))
           i (loop (add1 i) (cdr rxs)))))
-    (let ([l1 (lib-level lib1)] [l2 (lib-level lib2)])
-      (if (= l1 l2) (string<? lib1 lib2) (< l1 l2))))
+    (define l1 (lib-level lib1))
+    (define l2 (lib-level lib2))
+    (if (= l1 l2)
+        (string<? lib1 lib2)
+        (< l1 l2)))
   (define (compare-desc e1 e2)
-    (let* ([d1 (get-desc e1)] [d2 (get-desc e2)]
-           [t1 (car d1)]      [t2 (car d2)])
-      (cond [(memq t2 (cdr (memq t1 desc-order))) '<]
-            [(memq t1 (cdr (memq t2 desc-order))) '>]
-            [else (case t1 ; equal to t2
-                    [(part) '=] ; will just compare tags
-                    [(mod)  '=] ; the text fields are the names of the modules
-                    [(libs) (compare-lists (cdr d1) (cdr d2) lib<?)]
-                    [(delayed) '>] ; dosn't matter, will run again
-                    [(#f) '=])])))
+    (define d1 (get-desc e1))
+    (define d2 (get-desc e2))
+    (define t1 (car d1))
+    (define t2 (car d2))
+    (cond
+      [(memq t2 (cdr (memq t1 desc-order))) '<]
+      [(memq t1 (cdr (memq t2 desc-order))) '>]
+      [else
+       (case t1 ; equal to t2
+         [(part) '=] ; will just compare tags
+         [(mod) '=] ; the text fields are the names of the modules
+         [(libs) (compare-lists (cdr d1) (cdr d2) lib<?)]
+         [(delayed) '>] ; dosn't matter, will run again
+         [(#f) '=])]))
   (define (entry<? e1 e2)
-    (let ([text1 (cadr e1)] [text2 (cadr e2)])
-      (case (compare-lists text1 text2 string-ci<?)
-        [(<) #t] [(>) #f]
-        [else (case (compare-desc e1 e2)
-                [(<) #t] [(>) #f]
-                [else (case (compare-lists text1 text2 string<?)
-                        [(<) #t] [(>) #f]
-                        [else
-                         ;; (error 'get-index-entries
-                         ;;        ;; when this happens, revise this code so
-                         ;;        ;; ordering will always be deterministic
-                         ;;        "internal error -- unordered entries: ~e ~e"
-                         ;;        e1 e2)
-                         ;; Instead, just compare the tags
-                         (string<? (format "~a" (car e1))
-                                   (format "~a" (car e2)))])])])))
+    (define text1 (cadr e1))
+    (define text2 (cadr e2))
+    (case (compare-lists text1 text2 string-ci<?)
+      [(<) #t]
+      [(>) #f]
+      [else
+       (case (compare-desc e1 e2)
+         [(<) #t]
+         [(>) #f]
+         [else
+          (case (compare-lists text1 text2 string<?)
+            [(<) #t]
+            [(>) #f]
+            ;; (error 'get-index-entries
+            ;;        ;; when this happens, revise this code so
+            ;;        ;; ordering will always be deterministic
+            ;;        "internal error -- unordered entries: ~e ~e"
+            ;;        e1 e2)
+            ;; Instead, just compare the tags
+            [else (string<? (format "~a" (car e1)) (format "~a" (car e2)))])])]))
   (define l null)
   (hash-for-each
    (let ([parent (collected-info-parent (part-collected-info sec ri))])
@@ -963,24 +969,26 @@
         (let loop ([i l] [alpha alpha])
           (define (add-letter let l)
             (list* (make-element "nonavigation" (list (string let))) " " l))
-          (cond [(null? alpha) null]
-                [(null? i) (add-letter (car alpha) (loop i (cdr alpha)))]
-                [else
-                 (let* ([strs (cadr (car i))]
-                        [letter (if (or (null? strs) (string=? "" (car strs)))
-                                  #f
-                                  (char-upcase (string-ref (car strs) 0)))])
-                   (cond [(not letter) (loop (cdr i) alpha)]
-                         [(char-ci>? letter (car alpha))
-                          (add-letter (car alpha) (loop i (cdr alpha)))]
-                         [(char-ci=? letter (car alpha))
-                          (hash-set! alpha-starts (car i) letter)
-                          (list* (make-element
-                                  (make-style #f (list (make-target-url (format "#alpha:~a" letter))))
-                                  (list (string (car alpha))))
-                                 " "
-                                 (loop (cdr i) (cdr alpha)))]
-                         [else (loop (cdr i) alpha)]))])))
+          (cond
+            [(null? alpha) null]
+            [(null? i) (add-letter (car alpha) (loop i (cdr alpha)))]
+            [else
+             (define strs (cadr (car i)))
+             (define letter
+               (if (or (null? strs) (string=? "" (car strs)))
+                   #f
+                   (char-upcase (string-ref (car strs) 0))))
+             (cond
+               [(not letter) (loop (cdr i) alpha)]
+               [(char-ci>? letter (car alpha)) (add-letter (car alpha) (loop i (cdr alpha)))]
+               [(char-ci=? letter (car alpha))
+                (hash-set! alpha-starts (car i) letter)
+                (list* (make-element (make-style #f
+                                                 (list (make-target-url (format "#alpha:~a" letter))))
+                                     (list (string (car alpha))))
+                       " "
+                       (loop (cdr i) (cdr alpha)))]
+               [else (loop (cdr i) alpha)])])))
       (define body
         (let ([br (if manual-newlines? (make-element 'newline '("\n")) "")])
           (map (lambda (i)
